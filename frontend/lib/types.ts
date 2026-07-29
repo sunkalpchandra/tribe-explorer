@@ -1,4 +1,23 @@
-/** Shapes of the artifact produced by `backend/scripts/generate_dataset.py`. */
+/**
+ * Shapes of the artifact, produced either by `generate_dataset.py` (synthetic)
+ * or `generate_real_dataset.py` (PhysioNet / MOABB recordings).
+ *
+ * The two share every field that is a computation over embeddings, and differ
+ * only where the honest answer differs: a synthetic corpus has `attention` and
+ * `experiments` because there is a model behind it, and a real one has
+ * `spectral` and `sweep` because there is not. `meta.synthetic` says which, and
+ * the four blocks are optional so that TypeScript makes the branch mandatory
+ * rather than optional.
+ */
+
+export interface DatasetSource {
+  key: string;
+  name: string;
+  citation: string;
+  url: string;
+  channels: number;
+  notes: string;
+}
 
 export interface Meta {
   model: string;
@@ -15,6 +34,12 @@ export interface Meta {
   retrieval: "faiss" | "numpy";
   pcaExplainedVariance: number[];
   synthetic: boolean;
+  /** Which representation the views default to. Older artifacts omit it. */
+  primaryRepresentation?: string;
+  /** The unaligned control the alignment view compares against. */
+  preRepresentation?: string;
+  /** Present only on real corpora. */
+  dataset?: DatasetSource;
 }
 
 export interface TaskDef {
@@ -149,9 +174,83 @@ export interface ExperimentRun {
   curve: { step: number; loso: number; loss: number }[];
 }
 
+export interface Scaling {
+  axis: string;
+  points: { subjects: number; loso: number; ci: number }[];
+}
+
 export interface Experiments {
   runs: ExperimentRun[];
-  scaling: { axis: string; points: { subjects: number; loso: number; ci: number }[] };
+  scaling: Scaling;
+}
+
+/* ---------------------------------------------------------------- real data */
+
+export interface BandDef {
+  key: string;
+  label: string;
+  lo: number;
+  hi: number;
+  note: string;
+}
+
+export interface StateBand {
+  key: string;
+  /** Per channel, 0..1, where 0.5 is no change against the corpus mean. */
+  spatial: number[];
+  /** The same quantity in dB, unclamped — what the read-out actually shows. */
+  db: number[];
+  /** Half-range of the shared colour scale for this band, in dB. */
+  scale: number;
+  temporal: number[];
+  /** Largest contrast in either direction — often a suppression. */
+  peakChannel: string;
+  peakDb: number;
+  /** Strongest enhancement against the corpus mean. */
+  maxChannel: string;
+  maxDb: number;
+  /** Strongest suppression — for sensorimotor mu, this is the effect. */
+  minChannel: string;
+  minDb: number;
+}
+
+export interface RegionAblation {
+  key: string;
+  label: string;
+  channels: string[];
+  nChannels: number;
+  acc: number;
+  deltaAcc: number;
+}
+
+export interface Spectral {
+  channels: string[];
+  montage: Record<string, [number, number]>;
+  sfreq: number;
+  windowSec: number;
+  nTimeBins: number;
+  bands: BandDef[];
+  states: Record<string, { n: number; bands: StateBand[] }>;
+  ablation: Record<string, { baseAcc: number; regions: RegionAblation[] }>;
+}
+
+export interface SweepRun {
+  id: string;
+  name: string;
+  status: "shipped" | "ablation" | "baseline";
+  tag: string;
+  note: string;
+  dim: number;
+  loso: number;
+  losoStd: number;
+  deltaVsPrimary: number;
+  seconds: number;
+}
+
+export interface Sweep {
+  runs: SweepRun[];
+  scaling: Scaling;
+  note: string;
 }
 
 export interface Dataset {
@@ -166,8 +265,14 @@ export interface Dataset {
   alignment: { subjects: string[]; aligned: number[][]; pre: number[][] };
   stateDimensions: Record<string, { dim: number; d: number }[]>;
   comparisonProjections: Record<string, [number, number, number][]>;
-  attention: Attention;
-  experiments: Experiments;
+  /** Synthetic corpora only — there is no transformer behind a real recording. */
+  attention?: Attention;
+  /** Synthetic corpora only — nothing was trained for a real recording. */
+  experiments?: Experiments;
+  /** Real corpora only: measured band topographies and region ablation. */
+  spectral?: Spectral;
+  /** Real corpora only: pipeline ablations that were actually run. */
+  sweep?: Sweep;
 }
 
 export interface Interpretation {
@@ -203,17 +308,20 @@ export interface SelectionStats {
   accuracy: number;
   mean_transition_weight: number;
   top_dimensions: { dim: number; d: number }[];
-  nearest_other_states: { state: string; sim: number }[];
+  nearest_other_states: { state: string; label?: string; sim: number }[];
   compactness: number;
   corpus_compactness: number;
   state_description: string;
   task_description: string;
+  synthetic?: boolean;
   low_confidence_examples: {
     id: string;
     subject: string;
     state: string;
+    state_label?: string;
     conf: number;
     pred: string;
+    pred_label?: string;
   }[];
 }
 

@@ -118,12 +118,12 @@ export default function LandingPage() {
                 <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
               </Link>
               <Link
-                href="/explorer?demo=1"
+                href="/explorer?dataset=real"
                 className="inline-flex h-10 items-center gap-2 rounded-md border border-line-strong
                            bg-surface-1/60 px-5 text-[13px] text-ink-secondary backdrop-blur-md
                            transition-colors hover:border-white/25 hover:text-ink"
               >
-                Load TRIBE Demo Dataset
+                Open real EEG corpus
               </Link>
               <span className="ml-1 hidden items-center gap-1.5 text-2xs text-ink-faint sm:inline-flex">
                 <span className="kbd">⌘</span>
@@ -160,9 +160,12 @@ export default function LandingPage() {
 
         <footer className="border-t border-line">
           <div className="mx-auto flex max-w-[1200px] flex-col gap-3 px-8 py-8 text-2xs text-ink-faint sm:flex-row sm:items-center sm:justify-between">
-            <p>
-              Demo corpus is synthetic — a generative simulator of TRIBE v2&apos;s latent
-              geometry. Every metric on screen is computed from it, not authored.
+            <p className="max-w-[80ch]">
+              Two corpora. The default is synthetic — a generative simulator of TRIBE v2&apos;s
+              latent geometry — and the second is real EEG from PhysioNet and MOABB, encoded by
+              a reproducible signal-processing pipeline rather than a pretrained model. Every
+              metric on screen is computed from whichever is loaded, not authored, and the app
+              says which one you are looking at.
             </p>
             <p className="numeral">TRIBE Explorer 2.0</p>
           </div>

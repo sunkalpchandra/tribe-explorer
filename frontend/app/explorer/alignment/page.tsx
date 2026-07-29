@@ -6,7 +6,7 @@ import { Pause, Play } from "lucide-react";
 import { ChartTooltip, ColorKey, Heatmap, TooltipRow, useMeasure, useTooltip } from "@/components/charts/Chart";
 import { Button, SectionLabel, Stat } from "@/components/ui/primitives";
 import { SEQUENTIAL, ramp, subjectColor, withAlpha } from "@/lib/colors";
-import { useExplorer } from "@/lib/store";
+import { preRepresentation, primaryRepresentation, useExplorer } from "@/lib/store";
 import type { Sample } from "@/lib/types";
 import { cn, lerp, pct } from "@/lib/utils";
 
@@ -144,8 +144,8 @@ export default function AlignmentPage() {
     };
   }, [playing]);
 
-  const aligned = data.metrics.byRepresentation["tribe_v2"];
-  const pre = data.metrics.byRepresentation["tribe_v2_pre"];
+  const aligned = data.metrics.byRepresentation[primaryRepresentation(data)];
+  const pre = data.metrics.byRepresentation[preRepresentation(data)];
 
   const offDiag = (m: number[][]) => {
     let sum = 0;
@@ -183,7 +183,7 @@ export default function AlignmentPage() {
     {
       key: "loso_state_accuracy",
       label: "Cross-subject decoding",
-      hint: "leave-one-subject-out probe over nine brain states",
+      hint: `leave-one-subject-out probe over ${data.states.length} brain states`,
       pre: pre.loso_state_accuracy,
       post: aligned.loso_state_accuracy,
       lowerBetter: false,

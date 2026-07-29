@@ -169,6 +169,8 @@ def build_artifact(
             "retrieval": memory.backend,
             "pcaExplainedVariance": _round(evr[:8], 4),
             "synthetic": True,
+            "primaryRepresentation": C.PRIMARY_REPRESENTATION,
+            "preRepresentation": "tribe_v2_pre",
         },
         "tasks": [
             {

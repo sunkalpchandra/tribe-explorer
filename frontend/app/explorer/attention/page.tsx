@@ -9,6 +9,7 @@ import {
   useMeasure,
 } from "@/components/charts/Chart";
 import Topomap from "@/components/attention/Topomap";
+import SpectralView from "@/components/spectral/SpectralView";
 import { SectionLabel, Slider } from "@/components/ui/primitives";
 import { SEQUENTIAL, TASK_COLORS, stateColor } from "@/lib/colors";
 import { useExplorer } from "@/lib/store";
@@ -59,7 +60,7 @@ function TemporalProfile({ values, windowSec }: { values: number[]; windowSec: n
 
 function AblationBars({ task }: { task: string }) {
   const data = useExplorer((s) => s.data)!;
-  const ablation = data.attention.ablation[task];
+  const ablation = data.attention!.ablation[task];
   const max = Math.max(...ablation.heads.map((h) => Math.abs(h.delta_acc)));
 
   return (
@@ -98,9 +99,21 @@ function AblationBars({ task }: { task: string }) {
   );
 }
 
+/**
+ * Attention exists only where a transformer does. A corpus of real recordings
+ * has neither, so this route resolves to the measured spectral read-out
+ * instead — the same question (where on the scalp does this state live) asked
+ * of the signal rather than of a model.
+ */
 export default function AttentionPage() {
   const data = useExplorer((s) => s.data)!;
-  const att = data.attention;
+  if (!data.attention) return <SpectralView />;
+  return <AttentionView />;
+}
+
+function AttentionView() {
+  const data = useExplorer((s) => s.data)!;
+  const att = data.attention!;
 
   const [stateKey, setStateKey] = useState("mi_left");
   const [layer, setLayer] = useState(att.n_layers - 3);

@@ -26,3 +26,9 @@ Thumbs.db
 
 # Generated corpus — rebuild with: python backend/scripts/generate_dataset.py
 backend/data/tribe_embeddings.npz
+
+# Real-recording embeddings — rebuild with:
+#   python backend/scripts/generate_real_dataset.py
+# The artifact JSON is committed so the frontend works standalone, matching the
+# synthetic corpus; the raw representations are large and reproducible.
+backend/data/tribe_real_embeddings.npz

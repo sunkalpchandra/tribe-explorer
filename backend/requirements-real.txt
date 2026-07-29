@@ -1,0 +1,9 @@
+# Optional: only needed to build an artifact from real recordings
+# (scripts/generate_real_dataset.py). The synthetic demo runs without it.
+#
+#   pip install -r requirements-real.txt
+#
+# Both libraries cache downloads under ~/mne_data.
+-r requirements.txt
+mne>=1.6
+moabb>=1.1

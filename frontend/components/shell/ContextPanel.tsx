@@ -6,7 +6,7 @@ import { AlertTriangle, ArrowUpRight, Loader2, Sparkles } from "lucide-react";
 
 import { searchNeighbors, type SearchHit } from "@/lib/api";
 import { DIVERGING, TASK_COLORS, confidenceColor, divergingColor, ramp, withAlpha } from "@/lib/colors";
-import { useExplorer } from "@/lib/store";
+import { primaryRepresentation, useExplorer } from "@/lib/store";
 import type { Sample } from "@/lib/types";
 import { Button, Empty, SectionLabel } from "@/components/ui/primitives";
 import { cn, pct } from "@/lib/utils";
@@ -81,7 +81,8 @@ export default function ContextPanel() {
   // cross-subject exclusion, or a non-default representation.
   useEffect(() => {
     let cancelled = false;
-    const needsLive = crossSubject || representation !== "tribe_v2";
+    const needsLive =
+      crossSubject || (!!data && representation !== primaryRepresentation(data));
     if (!sample || !needsLive || tier !== "live") {
       setLiveHits(null);
       return;
@@ -95,7 +96,7 @@ export default function ContextPanel() {
     return () => {
       cancelled = true;
     };
-  }, [sample, crossSubject, representation, tier]);
+  }, [sample, crossSubject, representation, tier, data]);
 
   const neighbors = useMemo(() => {
     if (!data || !sample) return [];

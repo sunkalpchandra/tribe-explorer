@@ -22,9 +22,25 @@ export const TASK_COLORS: Record<string, string> = {
   motor_imagery: "#3987e5",
   attention: "#d95926",
   resting_state: "#199e70",
+  // Real corpora bring their own task families. These extend the validated
+  // trio above rather than replacing it, and no corpus shows more than three
+  // at once, so the pairwise separation that was checked still holds.
+  motor_execution: "#d95926",
+  hand_imagery: "#3987e5",
+  foot_imagery: "#199e70",
+  other_imagery: "#d95926",
 };
 
 export const FALLBACK_COLOR = "#5c5c6b";
+
+/**
+ * Task colour, preferring the fixed palette and falling back to the accent the
+ * artifact declares. A dataset the palette has never heard of therefore still
+ * gets a stable, intentional colour instead of grey.
+ */
+export function taskColor(taskKey: string, accent?: string): string {
+  return TASK_COLORS[taskKey] ?? accent ?? FALLBACK_COLOR;
+}
 
 /** Sequential ramp for magnitude (confidence, similarity, attention weight). */
 export const SEQUENTIAL = ["#10243d", "#1b3f6b", "#2560a3", "#3987e5", "#7db4f0", "#c4dcfa"];

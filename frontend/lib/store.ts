@@ -65,6 +65,27 @@ const emptyFilters = (): Filters => ({
   errorsOnly: false,
 });
 
+/**
+ * The representation every view defaults to. Artifacts declare it, because the
+ * synthetic corpus calls it `tribe_v2` and the real one `tribe_ea`; the
+ * fallback to the first entry keeps an artifact that declares neither working.
+ */
+export function primaryRepresentation(data: Dataset): string {
+  return data.meta.primaryRepresentation ?? data.representations[0]?.key ?? "tribe_v2";
+}
+
+/** The unaligned control, used wherever alignment is shown as a before/after. */
+export function preRepresentation(data: Dataset): string {
+  if (data.meta.preRepresentation) return data.meta.preRepresentation;
+  const primary = primaryRepresentation(data);
+  return (
+    data.representations.find((r) => r.key !== primary && r.key.startsWith(primary.split("_")[0]))
+      ?.key ??
+    data.representations.find((r) => r.key !== primary)?.key ??
+    primary
+  );
+}
+
 export const useExplorer = create<ExplorerState>((set, get) => ({
   data: null,
   status: "idle",
@@ -72,6 +93,8 @@ export const useExplorer = create<ExplorerState>((set, get) => ({
   tier: "unknown",
   tierDetail: "",
 
+  // Replaced by the artifact's own primary representation on load — the
+  // synthetic and real corpora do not name theirs the same thing.
   representation: "tribe_v2",
   colorMode: "task",
   projection: "umap",
@@ -95,7 +118,12 @@ export const useExplorer = create<ExplorerState>((set, get) => ({
     set({ status: "loading", error: null });
     try {
       const data = await loadDataset();
-      set({ data, status: "ready", projection: data.meta.projection });
+      set({
+        data,
+        status: "ready",
+        projection: data.meta.projection,
+        representation: primaryRepresentation(data),
+      });
       apiStatus().then(({ tier, detail }) => set({ tier, tierDetail: detail }));
     } catch (err) {
       set({ status: "error", error: err instanceof Error ? err.message : String(err) });

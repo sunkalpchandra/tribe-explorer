@@ -6,40 +6,59 @@ import { Search } from "lucide-react";
 import { useExplorer, useFilteredSamples } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-const TITLES: Record<string, { title: string; caption: string }> = {
-  "/explorer": {
-    title: "Latent Space",
-    caption: "TRIBE v2 · 768-d encoder output, projected to three dimensions",
-  },
-  "/explorer/timeline": {
-    title: "Neural Timeline",
-    caption: "A recording as a latent trajectory through decoder state space",
-  },
-  "/explorer/alignment": {
-    title: "Subject Alignment",
-    caption: "How much subject identity survives the adversarial head",
-  },
-  "/explorer/attention": {
-    title: "Attention",
-    caption: "Per-head spatial and temporal read-out across 12 encoder layers",
-  },
-  "/explorer/comparison": {
-    title: "Model Comparison",
-    caption: "TRIBE v2 against its ablations and two published baselines",
-  },
-  "/explorer/experiments": {
-    title: "Experiments",
-    caption: "The training runs behind the recipe",
-  },
-};
+/**
+ * Titles are per route, but four of the captions only hold for one corpus —
+ * there is no adversarial head, no encoder layer and no training run behind a
+ * real recording. Each entry therefore carries both readings and the header
+ * picks the true one.
+ */
+const TITLES: Record<string, { title: string; real?: string; caption: string; realCaption?: string }> =
+  {
+    "/explorer": {
+      title: "Latent Space",
+      caption: "TRIBE v2 · 768-d encoder output, projected to three dimensions",
+      realCaption: "Riemannian tangent-space features, projected to three dimensions",
+    },
+    "/explorer/timeline": {
+      title: "Neural Timeline",
+      caption: "A recording as a latent trajectory through decoder state space",
+    },
+    "/explorer/alignment": {
+      title: "Subject Alignment",
+      caption: "How much subject identity survives the adversarial head",
+      realCaption: "How much subject identity survives per-subject whitening",
+    },
+    "/explorer/attention": {
+      title: "Attention",
+      real: "Spectral Maps",
+      caption: "Per-head spatial and temporal read-out across 12 encoder layers",
+      realCaption: "Measured band power per state, contrasted against the corpus mean",
+    },
+    "/explorer/comparison": {
+      title: "Model Comparison",
+      caption: "TRIBE v2 against its ablations and two published baselines",
+      realCaption: "Aligned features against the unaligned control and two baselines",
+    },
+    "/explorer/experiments": {
+      title: "Experiments",
+      real: "Ablations",
+      caption: "The training runs behind the recipe",
+      realCaption: "Pipeline configurations that were built and scored, not trained",
+    },
+  };
 
 export default function TopBar() {
   const pathname = usePathname();
-  const meta = TITLES[pathname] ?? TITLES["/explorer"];
+  const entry = TITLES[pathname] ?? TITLES["/explorer"];
   const data = useExplorer((s) => s.data);
   const filtered = useFilteredSamples();
   const total = data?.samples.length ?? 0;
   const isFiltered = filtered.length !== total;
+  const synthetic = data?.meta.synthetic ?? true;
+  const meta = {
+    title: (synthetic ? entry.title : entry.real ?? entry.title),
+    caption: (synthetic ? entry.caption : entry.realCaption ?? entry.caption),
+  };
 
   return (
     <header className="flex h-[52px] shrink-0 items-center gap-5 border-b border-line bg-surface-1/40 px-5 backdrop-blur-xl">

@@ -22,10 +22,12 @@ function centroid(vectors: number[][]): number[] {
 
 function entropy(counts: number[]): number {
   const total = counts.reduce((a, b) => a + b, 0) || 1;
-  return -counts.reduce((acc, c) => {
+  const h = -counts.reduce((acc, c) => {
     const p = c / total;
     return p > 0 ? acc + p * Math.log(p) : acc;
   }, 0);
+  // A single-category selection yields -0, which formats as "-0%". Normalise it.
+  return h === 0 ? 0 : h;
 }
 
 function tally(values: string[]): Record<string, number> {
@@ -38,8 +40,9 @@ function tally(values: string[]): Record<string, number> {
 export function summariseSelection(
   data: Dataset,
   selection: Sample[],
-  representation = "tribe_v2",
+  representation?: string,
 ): SelectionStats {
+  const rep = representation ?? data.meta.primaryRepresentation ?? data.representations[0].key;
   const stateDefs = new Map(data.states.map((s) => [s.key, s]));
   const taskDefs = new Map(data.tasks.map((t) => [t.key, t]));
 
@@ -53,10 +56,10 @@ export function summariseSelection(
   const subjEnt = entropy(Object.values(subjectCounts));
   const subjEntMax = Math.log(Math.max(2, data.subjects.length));
 
-  const conf = selection.map((s) => s.decode[representation]?.conf ?? s.conf);
-  const ent = selection.map((s) => s.decode[representation]?.entropy ?? s.entropy);
+  const conf = selection.map((s) => s.decode[rep]?.conf ?? s.conf);
+  const ent = selection.map((s) => s.decode[rep]?.entropy ?? s.entropy);
   const correct = selection.map((s) =>
-    (s.decode[representation]?.correct ?? s.correct) ? 1 : 0,
+    (s.decode[rep]?.correct ?? s.correct) ? 1 : 0,
   );
   const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
 
@@ -102,12 +105,12 @@ export function summariseSelection(
   const worst = [...selection]
     .sort(
       (a, b) =>
-        (a.decode[representation]?.conf ?? a.conf) - (b.decode[representation]?.conf ?? b.conf),
+        (a.decode[rep]?.conf ?? a.conf) - (b.decode[rep]?.conf ?? b.conf),
     )
     .slice(0, 3);
 
   return {
-    representation,
+    representation: rep,
     n_selected: selection.length,
     n_total: data.samples.length,
     state_counts: stateCounts,
@@ -138,8 +141,8 @@ export function summariseSelection(
       id: s.id,
       subject: s.subject,
       state: s.state,
-      conf: s.decode[representation]?.conf ?? s.conf,
-      pred: s.decode[representation]?.pred ?? s.pred,
+      conf: s.decode[rep]?.conf ?? s.conf,
+      pred: s.decode[rep]?.pred ?? s.pred,
     })),
   };
 }
@@ -175,7 +178,7 @@ export function templateInterpretation(
     st.subject_entropy_ratio >= 0.75
       ? `Subjects are spread near-uniformly across it (${st.n_subjects} subjects, ${p(
           st.subject_entropy_ratio,
-        )} of maximum entropy) — the signature of subject-invariant encoding: TRIBE v2 is grouping these windows by what the brain is doing, not by whose brain it is.`
+        )} of maximum entropy) — the signature of subject-invariant encoding: the representation is grouping these windows by what the brain is doing, not by whose brain it is.`
       : st.subject_entropy_ratio >= 0.45
         ? `Subject coverage is partial (${st.n_subjects} subjects at ${p(
             st.subject_entropy_ratio,
@@ -187,9 +190,11 @@ export function templateInterpretation(
           )} of maximum entropy, dominated by ${subjects[0]}). Treat this as a possibly subject-specific pocket rather than a shared latent state.`;
 
   const physiology = st.state_description.replace(/\.$/, "");
-  const interpretation = `${core} ${invariance} Neurophysiologically this is the signature of ${
-    physiology.charAt(0).toLowerCase() + physiology.slice(1)
-  } — consistent with the geometry, though the projection alone cannot establish the generator.`;
+  const interpretation = physiology
+    ? `${core} ${invariance} Neurophysiologically this is the signature of ${
+        physiology.charAt(0).toLowerCase() + physiology.slice(1)
+      } — consistent with the geometry, though the projection alone cannot establish the generator.`
+    : `${core} ${invariance}`;
 
   const evidence = [
     `${st.n_selected}/${st.n_total} windows selected; label purity ${p(st.state_purity)} for ${st.dominant_state_label}.`,
@@ -254,13 +259,18 @@ export function templateInterpretation(
     );
   }
 
+  // A real corpus has no adversarial head and no attention maps to inspect, so
+  // the suggested next steps have to point at things that exist.
+  const synthetic = data.meta.synthetic;
   const followups = [
-    "Switch the Subject Alignment view to the pre-alignment representation to see how much of this structure the adversarial head is responsible for.",
+    synthetic
+      ? "Switch the Subject Alignment view to the pre-alignment representation to see how much of this structure the adversarial head is responsible for."
+      : "Switch the Subject Alignment view to the pre-alignment representation to see how much of this structure survives without per-subject whitening.",
     `Open the Timeline for ${subjects[0]} and check whether these windows are temporally contiguous or scattered across the session.`,
   ];
   if (st.nearest_other_states[0]) {
     followups.push(
-      `Inspect the attention maps for ${label(
+      `Inspect the ${synthetic ? "attention maps" : "band topographies"} for ${label(
         st.nearest_other_states[0].state,
       )} to see whether the overlap is spatial or purely temporal.`,
     );

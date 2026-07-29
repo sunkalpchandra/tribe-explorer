@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { SEQUENTIAL, mix, ramp } from "@/lib/colors";
+import { DIVERGING, SEQUENTIAL, mix, ramp } from "@/lib/colors";
 
 const SURFACE = "#08080b";
 
@@ -13,6 +13,11 @@ const SURFACE = "#08080b";
  * weighting on a canvas, clipped to the head disc — the standard way EEG
  * topographies are drawn, so the maps read the way an electrophysiologist
  * expects rather than as a generic scatter of coloured dots.
+ *
+ * `mode` picks how the incoming 0..1 values are read. Attention weights are
+ * magnitudes and get the sequential ramp; a band-power contrast is signed, and
+ * has to be drawn diverging around 0.5 or a suppression and an enhancement of
+ * the same size would look nothing alike.
  */
 export default function Topomap({
   channels,
@@ -22,6 +27,7 @@ export default function Topomap({
   showLabels = false,
   onHoverChannel,
   compact = false,
+  mode = "sequential",
 }: {
   channels: string[];
   montage: Record<string, [number, number]>;
@@ -30,6 +36,7 @@ export default function Topomap({
   showLabels?: boolean;
   onHoverChannel?: (channel: string | null, value: number) => void;
   compact?: boolean;
+  mode?: "sequential" | "diverging";
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [hovered, setHovered] = useState<string | null>(null);
@@ -86,8 +93,12 @@ export default function Topomap({
         // against the known background instead of using globalAlpha: cells
         // overlap by a fraction of a pixel to avoid gaps, and translucent
         // overlaps would double-composite into a visible grid.
-        const t = 0.1 + 0.9 * Math.pow(value, 0.85);
-        ctx.fillStyle = mix(SURFACE, ramp(SEQUENTIAL, value), t);
+        //
+        // Diverging maps fade from the *centre* instead: "no change" is the
+        // quantity that should recede, and both signs are equally salient.
+        const magnitude = mode === "diverging" ? Math.abs(value - 0.5) * 2 : value;
+        const t = 0.1 + 0.9 * Math.pow(magnitude, 0.85);
+        ctx.fillStyle = mix(SURFACE, ramp(mode === "diverging" ? DIVERGING : SEQUENTIAL, value), t);
         ctx.fillRect(px - step / 2, py - step / 2, step + 0.8, step + 0.8);
       }
     }
@@ -98,7 +109,7 @@ export default function Topomap({
     grad.addColorStop(1, "rgba(8,8,11,1)");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
-  }, [points, size, compact]);
+  }, [points, size, compact, mode]);
 
   const r = size / 2;
   const toPx = (p: [number, number]) => [r + p[0] * r * 0.94, r - p[1] * r * 0.94] as const;

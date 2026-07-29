@@ -8,6 +8,15 @@ EEG into a 768-dimensional latent space. It answers the questions you actually h
 a representation you did not train yourself: what did it learn, how are subjects
 represented, where is it uncertain, and how does any of that change over time.
 
+It runs on **two corpora**, switchable in the sidebar:
+
+- **Synthetic** (default) — a generative simulator of TRIBE v2's latent geometry.
+- **Real EEG** — recordings from [PhysioNet](#real-recordings-physionet-and-moabb) and
+  [MOABB](#real-recordings-physionet-and-moabb), encoded by a reproducible
+  signal-processing pipeline. Same views, same metrics, real numbers.
+
+Every view works on either, and the app always says which one you are looking at.
+
 ![Latent Space](docs/screenshots/latent-space.png)
 
 ---
@@ -19,6 +28,7 @@ represented, where is it uncertain, and how does any of that change over time.
 - [Architecture](#architecture)
 - [The four areas](#the-four-areas)
 - [The demo corpus](#the-demo-corpus-and-what-is-real-about-it)
+- [Real recordings: PhysioNet and MOABB](#real-recordings-physionet-and-moabb)
 - [Metrics glossary](#metrics-glossary)
 - [The AI Latent Explainer](#the-ai-latent-explainer)
 - [Bring your own embeddings](#bring-your-own-embeddings)
@@ -67,6 +77,20 @@ pip install -r requirements.txt
 python scripts/generate_dataset.py
 
 uvicorn app.main:app --reload --port 8000
+```
+
+Optionally add the real-recording corpus — this is what makes the **Real EEG** entry in the
+sidebar work (see [Real recordings](#real-recordings-physionet-and-moabb)):
+
+```bash
+pip install -r requirements-real.txt
+python scripts/generate_real_dataset.py      # downloads ~200 MB on first run
+```
+
+The invariants of the real-data path are covered by tests that need no network:
+
+```bash
+python tests/test_real_pipeline.py           # or: python -m pytest tests/ -q
 ```
 
 ### Frontend
@@ -208,6 +232,12 @@ Head roles are the kind of specialisation that emerges in trained transformers �
 sensorimotor lateralisation, an occipital alpha gate, a parietal P300 detector, a
 broadband artefact sink whose removal slightly *helps*.
 
+On the **Real EEG** corpus this view becomes **Spectral Maps**: the same montage and the
+same interpolation, showing measured power per band per state as a signed contrast against
+the corpus mean, and an electrode-region ablation in place of the head ablation. There is no
+transformer behind a recording, so there are no heads and no layers to step through — the
+view says so on screen rather than reusing the vocabulary.
+
 ### Plus: Model Comparison and Experiments
 
 ![Comparison](docs/screenshots/comparison.png)
@@ -267,6 +297,118 @@ Regenerate at any size:
 ```bash
 python scripts/generate_dataset.py --subjects 40 --windows 80 --seed 7
 ```
+
+---
+
+## Real recordings: PhysioNet and MOABB
+
+The synthetic corpus exists because the TRIBE v2 checkpoint is not public. That is a fine
+reason to simulate a latent space, and a bad reason to never test the tool against a real
+one — so the Explorer also builds its corpus from freely available EEG.
+
+```bash
+cd backend
+pip install -r requirements-real.txt        # adds mne + moabb
+
+python scripts/generate_real_dataset.py --list
+python scripts/generate_real_dataset.py                        # PhysioNet, 20 subjects
+python scripts/generate_real_dataset.py --dataset moabb:bnci2014_001
+python scripts/generate_real_dataset.py --subjects 40 --quick   # skip sweep + ablation
+```
+
+The first run downloads and caches under `~/mne_data` (~200 MB for twenty PhysioNet
+subjects); later runs are compute-bound. Then pick **Real EEG** in the sidebar, or open
+`/explorer?dataset=real`.
+
+### The datasets
+
+| Key | Corpus | Subjects | Channels | Why it is here |
+|---|---|---:|---:|---|
+| `physionet_eegmmidb` | [PhysioNet EEGMMIDB](https://physionet.org/content/eegmmidb/1.0.0/) | 109 | 64 | Motor *execution* and *imagery* of the same movement, plus eyes-open and eyes-closed baselines. The only corpus here with more than one task family, and free of any data-use agreement |
+| `moabb:bnci2014_001` | BCI Competition IV-2a | 9 | 22 | The reference MI benchmark; four classes over two sessions on different days, so it shows session drift as well as subject drift |
+| `moabb:bnci2014_004` | BCI Competition IV-2b | 9 | 3 | Three bipolar channels only — the low-density end, where alignment has almost nothing to work with |
+| `moabb:zhou2016` | Zhou 2016 | 4 | 14 | Three classes, three sessions, small cohort |
+| `moabb:weibo2014` | Weibo 2014 | 10 | 60 | Simple *and* compound imagery (both hands, hand+foot), where representations tend to come apart |
+| `moabb:cho2017` | Cho 2017 | 52 | 64 | The largest cohort — big enough for the subject-scaling curve to be worth reading |
+
+Adding a dataset means writing one adapter that returns a `RecordingBundle`
+([`sources/base.py`](backend/app/tribe/sources/base.py)) and changing nothing else.
+MOABB's ~30 other corpora are a one-line addition to `SPECS` in
+[`moabb_mi.py`](backend/app/tribe/sources/moabb_mi.py).
+
+### What encodes them
+
+There is no pretrained checkpoint in this repository, and the Explorer does not pretend
+otherwise. Real recordings are encoded by **reproducible signal-processing pipelines** that
+run on a laptop in seconds — which is what lets every metric on screen be a genuine
+measurement of genuine data:
+
+| Representation | What it is |
+|---|---|
+| **Riemannian + EA** | Per-window covariance, whitened by each subject's own mean covariance (Euclidean alignment; He & Wu, 2020), projected to the tangent space. The real counterpart of an alignment objective: subject identity is removed by construction rather than learned away |
+| Riemannian (pre-alignment) | Identical features with the whitening removed. The control |
+| CSP + log-variance | The classical supervised pipeline |
+| Band power | Log power in five bands per channel, no spatial filtering. The weak baseline |
+
+Swap any of these for a real model's forward pass and nothing downstream changes.
+
+### What is honestly different
+
+Three blocks of the artifact cannot mean the same thing for a recording as for a simulated
+model, so they are replaced rather than reinterpreted:
+
+| Synthetic | Real | Why |
+|---|---|---|
+| Attention maps over 12 layers × 8 heads | **Measured band topographies** — power per state per band, contrasted in dB against the corpus mean | There is no transformer. Dressing a measurement up as a model read-out would be the most dishonest thing this project could do |
+| Leave-one-head-out ablation | **Electrode-region ablation** — accuracy when a scalp region's channels are removed and the representation is rebuilt from what is left | Same question (which part is load-bearing), answered by actually removing the signal |
+| Training ledger: params, GPU-hours, loss curves | **Pipeline sweep** — configurations that were built and scored while the artifact was generated, with real wall-clock times | Nothing was trained. `/api/experiments` returns 404 on a real corpus and says so |
+
+Per-window confidences are **leave-one-subject-out**: every window is scored by a probe
+fitted on the other subjects only. The confidence you hover and the headline accuracy are
+the same number seen two ways, and the calibration curve measures generalisation rather
+than memory.
+
+### The result
+
+PhysioNet EEGMMIDB, 20 subjects, 2,240 windows, eight brain states (chance 12.5%):
+
+| Representation | Dim | Cross-subject decoding | Subject leakage ↓ | Cross-subject retrieval | Calibration error ↓ |
+|---|---:|---:|---:|---:|---:|
+| **Riemannian + EA** | 256 | **25.7%** | **54.5%** | **23.3%** | 0.523 |
+| Riemannian (pre-alignment) | 256 | 23.0% | 100.0% | 18.1% | 0.590 |
+| CSP + log-variance | 16 | 26.4% | 95.2% | 17.6% | 0.090 |
+| Band power | 256 | 21.0% | 99.6% | 18.3% | 0.511 |
+
+The story the synthetic corpus tells is reproduced on real data: **alignment does not buy
+raw accuracy — it buys invariance.** The pre-alignment features identify *which subject a
+window came from* with 100% accuracy; alignment cuts that to 55% while *raising*
+cross-subject decoding. That is the entire argument for subject-adversarial training,
+measured rather than asserted.
+
+Two sanity checks worth knowing passed, because they are the ones that would reveal a
+broken pipeline:
+
+- **Alpha blocking is present, at the right electrode, in both directions.** Eyes-closed
+  rest shows `+5.7 dB` of alpha at PO8; eyes-open shows `-1.8 dB` at that same electrode.
+  This is the most reliable effect in EEG — if it were absent or reversed, nothing else in
+  the artifact should be believed.
+- **The confusion matrix confuses the right things.** Imagined left-hand movement is
+  mistaken for *executed* left-hand movement almost as often as it is decoded correctly, and
+  the two inter-trial rest conditions are mutually confused. Both are the same underlying
+  brain state recorded under different instructions, so a representation that separated them
+  cleanly would be reading run identity, not physiology.
+
+Eight-way accuracy is modest in absolute terms, and it should be: two of the eight classes
+are the same resting condition, and imagery-versus-execution of the same limb is genuinely
+hard. Per task family the numbers are much higher — the region-ablation panel reports
+**49%** for motor imagery, **56%** for motor execution, **74%** for resting state.
+
+One result cuts against the primary representation and is reported rather than buried: the
+classical CSP pipeline is **far better calibrated** (ECE 0.090 against 0.523). Its 16
+dimensions leave the probe much less room to be confidently wrong, while the 256-dimensional
+tangent-space features produce sharp posteriors that a 26% accuracy does not justify. The
+Model Comparison view shows the reliability curve, and it bends the wrong way. Take the
+confidence shading in the other views as a *ranking* on this corpus, not a probability.
 
 ---
 
@@ -337,20 +479,28 @@ metrics. The response carries 3-d and 2-d projections, neighbour lists, and the 
 
 ## API reference
 
+Every read route takes `?dataset=demo` (default) or `?dataset=real`, so one running service
+answers for both corpora. `TRIBE_DATASET=real` changes the default.
+
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/api/health` | Tier, retrieval backend, configured LLM providers |
+| `GET` | `/api/health` | Tier, retrieval backend, configured LLM providers, which corpora are built |
+| `GET` | `/api/datasets` | The corpora this service can serve, and whether each has been generated |
 | `GET` | `/api/dataset` | The full artifact — identical to the static bundle |
 | `GET` | `/api/samples/{id}` | One window |
 | `POST` | `/api/search` | FAISS retrieval by id, centroid of ids, or raw vector; optional cross-subject exclusion |
 | `POST` | `/api/explain` | Selection statistics plus an interpretation |
 | `GET` | `/api/metrics` | Evaluation, confusion matrix, reliability curve |
-| `GET` | `/api/attention` | Attention maps; filterable by `state` and `layer` |
 | `GET` | `/api/alignment` | Subject-centroid similarity matrices |
-| `GET` | `/api/experiments` | Run ledger and scaling curve |
+| `GET` | `/api/attention` | Attention maps; filterable by `state` and `layer`. **Synthetic only** — 404 on a real corpus, which has no transformer |
+| `GET` | `/api/experiments` | Run ledger and scaling curve. **Synthetic only** — nothing was trained for a real corpus |
+| `GET` | `/api/spectral` | Measured band topographies and electrode-region ablation. **Real only** |
+| `GET` | `/api/sweep` | Pipeline configurations that were built and scored, plus the subject-scaling curve. **Real only** |
+| `GET` | `/api/sources` | Datasets `generate_real_dataset.py` can build a corpus from |
 | `POST` | `/api/upload` | Your own embeddings through the same pipeline |
 
-Interactive docs at `http://127.0.0.1:8000/docs`.
+The four corpus-specific routes return 404 with an explanation pointing at their counterpart
+rather than fabricating a response. Interactive docs at `http://127.0.0.1:8000/docs`.
 
 ---
 
@@ -427,12 +577,26 @@ tribe-explorer/
 │   │       ├── projections.py      UMAP / PCA / Procrustes
 │   │       ├── index.py            FAISS wrapper (numpy fallback)
 │   │       ├── metrics.py          Silhouettes, LOSO probes, retrieval, ECE
-│   │       ├── attention.py        Topographies on a 10-20 montage
-│   │       ├── experiments.py      Ablation ledger and scaling law
+│   │       ├── attention.py        Topographies on a 10-20 montage (synthetic)
+│   │       ├── experiments.py      Ablation ledger and scaling law (synthetic)
 │   │       ├── explain.py          Statistics + LLM + deterministic renderer
 │   │       ├── model.py            Reference TRIBE v2 encoder (PyTorch, optional)
-│   │       └── artifact.py         Assembles the shipped artifact
-│   └── scripts/generate_dataset.py
+│   │       ├── artifact.py         Assembles the synthetic artifact
+│   │       │
+│   │       ├── sources/            ── real recordings ──
+│   │       │   ├── base.py         RecordingBundle: the contract every adapter fulfils
+│   │       │   ├── montage.py      10-05 projection and scalp regions
+│   │       │   ├── physionet.py    PhysioNet EEGMMIDB via MNE
+│   │       │   └── moabb_mi.py     MOABB motor-imagery datasets + taxonomy
+│   │       ├── encoders.py         Riemannian / CSP / band-power encoders
+│   │       ├── decoding.py         Leave-one-subject-out posteriors
+│   │       ├── spectral.py         Measured topographies + region ablation
+│   │       ├── sweeps.py           Pipeline ablations and the scaling curve
+│   │       └── real.py             Assembles the real artifact (same schema)
+│   ├── tests/test_real_pipeline.py Invariants of the real-data path
+│   └── scripts/
+│       ├── generate_dataset.py     Synthetic corpus
+│       └── generate_real_dataset.py  Real corpus
 └── frontend/
     ├── app/
     │   ├── page.tsx                Landing
@@ -444,23 +608,41 @@ tribe-explorer/
     │   ├── comparison/             Side-by-side latent universes
     │   └── shell/                  Sidebar, top bar, ⌘K palette, context panel
     ├── lib/                        Types, colours, store, two-tier API, explainer
-    └── public/data/tribe_demo.json The precomputed artifact
+    └── public/data/
+        ├── tribe_demo.json         The synthetic artifact
+        └── tribe_real.json         The real artifact (after generating it)
 ```
 
 ---
 
 ## Limitations
 
-- **The corpus is synthetic.** It is a simulator of TRIBE v2's latent geometry, not a
-  recording of one, and the training runs in the Experiments view are a plausible ledger
+- **The default corpus is synthetic.** It is a simulator of TRIBE v2's latent geometry, not
+  a recording of one, and the training runs in the Experiments view are a plausible ledger
   rather than real logs. The pipeline that measures it is real; point it at a checkpoint.
+  The **Real EEG** corpus is genuine data throughout — but it is encoded by a
+  signal-processing pipeline, *not* by a pretrained foundation model, and the app does not
+  claim otherwise: it has no attention view and no training ledger because it has no model.
+- **Eight-way accuracy on the real corpus is 26%** against 12.5% chance. That is a real
+  number on a hard problem, not a competitive benchmark result: two of the eight classes are
+  the same resting condition and imagery-versus-execution of one limb is close to
+  indistinguishable. Read it per task family instead.
+- **The real corpus's primary representation is poorly calibrated** (ECE 0.52). Confidence
+  shading on real data ranks windows; it is not a probability. See
+  [The result](#the-result).
 - **UMAP distances are not metric.** Between-cluster distance in the projection carries no
   quantitative meaning — hence the PCA toggle, so any structure can be checked against a
   linear projection.
 - **`within_subject_accuracy` is data-limited** at ~50 windows per subject against nine
-  classes. It is comparable across representations, not against LOSO.
+  classes (~112 windows against eight on the real corpus). It is comparable across
+  representations, not against LOSO.
 - **Attention maps are a plausible read-out**, not extracted weights. The montage geometry
-  and the interpolation are real; the values are generated.
+  and the interpolation are real; the values are generated. On the real corpus this view is
+  replaced by measured band topographies, which are not a read-out of anything — they are
+  the signal.
+- **`CSP + log-variance` is fitted on the whole corpus** rather than per fold, because the
+  Explorer needs one fixed space per representation. Its cross-subject number is an upper
+  bound, and the UI says so.
 - **The upload endpoint is unauthenticated** and capped at 20,000 rows. It is a local
   research tool, not a deployment target.
 
@@ -469,7 +651,8 @@ tribe-explorer/
 ## Stack
 
 Next.js 14 · TypeScript · Tailwind CSS · React Three Fiber · Framer Motion · Zustand ·
-FastAPI · NumPy · scikit-learn · UMAP · FAISS · PyTorch (optional)
+FastAPI · NumPy · SciPy · scikit-learn · UMAP · FAISS · MNE-Python and MOABB (real
+recordings, optional) · PyTorch (reference encoder, optional)
 
 ## License
 

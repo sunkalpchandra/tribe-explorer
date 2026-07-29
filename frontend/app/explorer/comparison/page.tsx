@@ -16,7 +16,7 @@ import {
 } from "@/components/charts/Chart";
 import { SectionLabel } from "@/components/ui/primitives";
 import { SEQUENTIAL, TASK_COLORS, ramp } from "@/lib/colors";
-import { useExplorer } from "@/lib/store";
+import { preRepresentation, primaryRepresentation, useExplorer } from "@/lib/store";
 import { cn, pct } from "@/lib/utils";
 
 const MiniUniverse = dynamic(() => import("@/components/comparison/MiniUniverse"), {
@@ -134,8 +134,14 @@ export default function ComparisonPage() {
   const data = useExplorer((s) => s.data)!;
   const metrics = data.metrics;
   const reps = data.representations;
-  const [left, setLeft] = useState("tribe_v2");
-  const [right, setRight] = useState("eeg_transformer");
+  const primary = primaryRepresentation(data);
+  const [left, setLeft] = useState(primary);
+  const [right, setRight] = useState(
+    // The most interesting default contrast is the primary against the
+    // strongest thing that is not it, which differs per corpus.
+    data.representations.find((r) => r.key !== primary && r.key !== preRepresentation(data))
+      ?.key ?? preRepresentation(data),
+  );
   const { tip, show, hide } = useTooltip<{ r: string; c: string; v: number }>();
 
   const best = (key: string) => {
@@ -358,7 +364,7 @@ export default function ComparisonPage() {
           <SectionLabel
             action={
               <span className="numeral text-[11px] text-ink-secondary">
-                ECE {metrics.byRepresentation.tribe_v2.ece.toFixed(3)}
+                ECE {metrics.byRepresentation[primary].ece.toFixed(3)}
               </span>
             }
           >
@@ -385,7 +391,7 @@ export default function ComparisonPage() {
                     className="h-full rounded-sm"
                     style={{
                       width: `${(metrics.byRepresentation[r.key].ece / 0.35) * 100}%`,
-                      background: r.key === "tribe_v2" ? "#3987e5" : "#43434f",
+                      background: r.key === primary ? "#3987e5" : "#43434f",
                     }}
                   />
                 </div>
