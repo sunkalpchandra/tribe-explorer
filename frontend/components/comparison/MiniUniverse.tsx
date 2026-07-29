@@ -113,9 +113,16 @@ export default function MiniUniverse({
     const pos = new Float32Array(n * 3);
     const col = new Float32Array(n * 3);
     const c = new THREE.Color();
+    // Centre on the cloud's own centroid — each projection lands wherever UMAP
+    // put it, and an off-centre cloud reads as a framing bug.
+    const mean = [0, 0, 0];
+    for (const p of proj) for (let k = 0; k < 3; k++) mean[k] += p[k] / Math.max(1, n);
     for (let i = 0; i < n; i++) {
       const p = proj[i];
-      pos.set([p[0] * 0.08, p[1] * 0.08, p[2] * 0.08], i * 3);
+      pos.set(
+        [(p[0] - mean[0]) * 0.08, (p[1] - mean[1]) * 0.08, (p[2] - mean[2]) * 0.08],
+        i * 3,
+      );
       const s = data.samples[i];
       const hex =
         colorBy === "subject"

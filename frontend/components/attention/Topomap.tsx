@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { SEQUENTIAL, ramp } from "@/lib/colors";
+import { SEQUENTIAL, mix, ramp } from "@/lib/colors";
+
+const SURFACE = "#08080b";
 
 /**
  * Scalp topography over a 10-20 / 10-10 montage.
@@ -79,16 +81,17 @@ export default function Topomap({
           den += w;
         }
         const value = den > 0 ? num / den : 0;
-        // Fade low weights toward the surface instead of flooding the scalp
-        // with the bottom of the ramp — attention should read as where the
-        // model looks, not as a filled disc.
-        ctx.globalAlpha = 0.1 + 0.9 * Math.pow(value, 0.85);
-        ctx.fillStyle = ramp(SEQUENTIAL, value);
-        ctx.fillRect(px - step / 2, py - step / 2, step + 0.6, step + 0.6);
+        // Fade low weights toward the surface so attention reads as where the
+        // model looks rather than as a filled disc. The fade is pre-blended
+        // against the known background instead of using globalAlpha: cells
+        // overlap by a fraction of a pixel to avoid gaps, and translucent
+        // overlaps would double-composite into a visible grid.
+        const t = 0.1 + 0.9 * Math.pow(value, 0.85);
+        ctx.fillStyle = mix(SURFACE, ramp(SEQUENTIAL, value), t);
+        ctx.fillRect(px - step / 2, py - step / 2, step + 0.8, step + 0.8);
       }
     }
 
-    ctx.globalAlpha = 1;
     // Feather the rim so the disc does not end in a hard pixel edge.
     const grad = ctx.createRadialGradient(r, r, r * 0.9, r, r, r);
     grad.addColorStop(0, "rgba(8,8,11,0)");
