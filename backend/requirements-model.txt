@@ -1,0 +1,4 @@
+# Optional: only needed to instantiate / train the reference TRIBE v2 encoder
+# (backend/app/tribe/model.py). The demo pipeline runs without it.
+-r requirements.txt
+torch>=2.2
