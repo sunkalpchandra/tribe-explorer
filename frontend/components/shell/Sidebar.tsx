@@ -60,21 +60,33 @@ function CorpusSwitcher({ pathname }: { pathname: string }) {
   // server's markup, which highlighted the wrong corpus.
   const [active, setActive] = useState<DatasetKey>("demo");
   const [ready, setReady] = useState<Record<string, boolean>>({ demo: true, real: true });
+  const status = useExplorer((s) => s.status);
 
   useEffect(() => {
     setActive(currentDataset());
   }, []);
 
   useEffect(() => {
+    // Only the *other* corpora need probing: the active one is demonstrably
+    // available, since the app is rendering it. Waiting for the artifact to
+    // finish loading also keeps this HEAD off the same URL the store is
+    // currently downloading — racing a GET and a HEAD for one multi-megabyte
+    // file gets the HEAD cancelled by the browser.
+    if (status !== "ready" && status !== "error") return;
     let cancelled = false;
-    Promise.all(CORPORA.map((c) => datasetAvailable(c.key))).then((flags) => {
+    const others = CORPORA.filter((c) => c.key !== active);
+    Promise.all(others.map((c) => datasetAvailable(c.key))).then((flags) => {
       if (cancelled) return;
-      setReady(Object.fromEntries(CORPORA.map((c, i) => [c.key, flags[i]])));
+      setReady((prev) => ({
+        ...prev,
+        [active]: status === "ready",
+        ...Object.fromEntries(others.map((c, i) => [c.key, flags[i]])),
+      }));
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [active, status]);
 
   return (
     <div>
@@ -97,7 +109,9 @@ function CorpusSwitcher({ pathname }: { pathname: string }) {
             );
           }
           return (
-            <Link
+            // Deliberately an <a>, not a <Link>: see datasetHref. A soft
+            // navigation would leave the previous corpus loaded.
+            <a
               key={c.key}
               href={datasetHref(c.key, pathname)}
               title={c.hint}
@@ -107,7 +121,7 @@ function CorpusSwitcher({ pathname }: { pathname: string }) {
               )}
             >
               {c.short}
-            </Link>
+            </a>
           );
         })}
       </div>
@@ -127,6 +141,9 @@ export default function Sidebar() {
     <aside className="flex h-full w-[216px] shrink-0 flex-col border-r border-line bg-surface-1/50">
       <Link
         href="/"
+        // A static export under a basePath has no RSC payload at `<base>.txt`,
+        // so prefetching the landing route only produces a 404 in the console.
+        prefetch={false}
         className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-line px-4 transition-colors hover:bg-surface-2/40"
       >
         <div className="relative h-3.5 w-3.5">

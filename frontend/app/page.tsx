@@ -2,6 +2,8 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { ArrowRight, Boxes, GitCompare, Radio, Waves } from "lucide-react";
 
+import { BASE_PATH } from "@/lib/api";
+
 const NeuralField = dynamic(() => import("@/components/landing/NeuralField"), { ssr: false });
 
 const CAPABILITIES = [
@@ -117,14 +119,16 @@ export default function LandingPage() {
                 Launch Explorer
                 <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
               </Link>
-              <Link
-                href="/explorer?dataset=real"
+              {/* An <a>: the corpus is chosen at load time, so entering the
+                  real one is a document navigation. See lib/api datasetHref. */}
+              <a
+                href={`${BASE_PATH}/explorer?dataset=real`}
                 className="inline-flex h-10 items-center gap-2 rounded-md border border-line-strong
                            bg-surface-1/60 px-5 text-[13px] text-ink-secondary backdrop-blur-md
                            transition-colors hover:border-white/25 hover:text-ink"
               >
                 Open real EEG corpus
-              </Link>
+              </a>
               <span className="ml-1 hidden items-center gap-1.5 text-2xs text-ink-faint sm:inline-flex">
                 <span className="kbd">⌘</span>
                 <span className="kbd">K</span>

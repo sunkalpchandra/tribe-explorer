@@ -93,6 +93,24 @@ The invariants of the real-data path are covered by tests that need no network:
 python tests/test_real_pipeline.py           # or: python -m pytest tests/ -q
 ```
 
+### Deployed build
+
+Pushes to `main` that touch `frontend/` publish a static export to GitHub Pages via
+[`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml). That works
+because both corpora ship as precomputed artifacts, so every view functions with no backend
+— the app reports itself on the static tier and disables the two features that genuinely
+need a server (live FAISS retrieval over the full vectors, and LLM interpretations).
+
+To reproduce the deployed build locally:
+
+```bash
+cd frontend
+GITHUB_PAGES=true PAGES_BASE_PATH=/tribe-explorer npm run build   # -> frontend/out
+```
+
+The export config is gated behind `GITHUB_PAGES` because `output: "export"` disables
+`next start`, which the local workflow below uses.
+
 ### Frontend
 
 ```bash
